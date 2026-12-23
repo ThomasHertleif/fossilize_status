@@ -2,11 +2,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use std::time::Duration;
 use std::{process::Command, thread::sleep};
-use tracing::{info, instrument};
-use tracing_subscriber::{
-    filter::LevelFilter, fmt::format::FmtSpan, layer::SubscriberExt as _,
-    util::SubscriberInitExt as _,
-};
+use tracing::{instrument, level_filters::LevelFilter};
 
 mod steam;
 use crate::steam::{find_game_name, find_progress};
@@ -44,50 +40,41 @@ fn get_steam_app_id() -> Result<Option<u64>> {
     Ok(parse_app_id(&String::from_utf8_lossy(&output.stdout)))
 }
 
-fn report_game_name(app_id: u64) -> Result<()> {
-    match find_game_name(app_id)? {
-        Some(game_name) => info!("Game Name: {}", game_name),
-        None => info!("Could not find game name, is the game installed?"),
+/// The line shown to the user, e.g. `Resident Evil 6: 2%`.
+fn status_line(app_id: u64, name: Option<String>, percent: Option<u8>) -> String {
+    let name = name.unwrap_or_else(|| format!("Unknown game (App ID {app_id})"));
+    match percent {
+        Some(percent) => format!("{name}: {percent}%"),
+        None => name,
     }
-    Ok(())
 }
 
 fn check_running_process() -> Result<()> {
     match get_steam_app_id()? {
         Some(app_id) => {
-            info!("Found Steam App ID: {}", app_id);
-            report_game_name(app_id)?;
-            if let Some(percent) = find_progress(app_id)? {
-                info!("Progress: {}%", percent);
-            }
-            Ok(())
+            let line = status_line(app_id, find_game_name(app_id)?, find_progress(app_id)?);
+            println!("{line}");
         }
-        None => {
-            info!("No fossilize process found");
-            Ok(())
-        }
+        None => println!("No shaders are compiling"),
     }
+    Ok(())
 }
 
 fn main() -> Result<()> {
     let args = Args::parse();
 
-    tracing_subscriber::Registry::default()
-        .with(LevelFilter::INFO)
-        .with(
-            tracing_subscriber::fmt::Layer::default()
-                .with_span_events(FmtSpan::CLOSE)
-                .with_writer(std::io::stderr),
-        )
+    // Results go to stdout; only problems are logged, to stderr.
+    tracing_subscriber::fmt()
+        .with_max_level(LevelFilter::WARN)
+        .with_writer(std::io::stderr)
         .init();
 
     if let Some(app_id) = args.app_id {
-        info!("App ID: {}", app_id);
-        return report_game_name(app_id);
+        println!("{}", status_line(app_id, find_game_name(app_id)?, None));
+        return Ok(());
     }
 
     if args.watch {
-        info!("Watching for fossilize process");
         loop {
             check_running_process()?;
             sleep(POLL_INTERVAL);
@@ -105,6 +92,13 @@ mod tests {
     fn parses_app_id_from_ps_output() {
         let ps = "user 1 0 bash\nuser 2 1 fossilize_replay /x/steamapps/shadercache/220/fozpipelinesv6/a.foz";
         assert_eq!(parse_app_id(ps), Some(220));
+    }
+
+    #[test]
+    fn formats_status_line() {
+        let name = Some("Resident Evil 6".to_string());
+        assert_eq!(status_line(221040, name, Some(2)), "Resident Evil 6: 2%");
+        assert_eq!(status_line(1, None, None), "Unknown game (App ID 1)");
     }
 
     #[test]

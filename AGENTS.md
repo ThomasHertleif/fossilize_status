@@ -67,11 +67,10 @@ Integration tests go in `tests/`.
 - **Error handling**: use `anyhow::Result` and `.context("…")` for propagated errors;
   avoid `.unwrap()` in library/helper code; `.expect("reason")` is acceptable only when
   the invariant is truly guaranteed
-- **Logging**: structured tracing via the `tracing` crate — use `info!`, `warn!`, `error!`
-  macros; user-facing messages also use `info!` (written to stderr by the subscriber)
+- **Output**: results are printed to stdout with `println!`, one line per check
+- **Logging**: diagnostics go through `tracing` to stderr; only `warn!` and above are shown
 - **Instrumentation**: annotate significant functions with `#[instrument]`; use
   `#[instrument(skip(large_arg))]` to avoid logging large data structures
-- **No `println!` for diagnostics** — all diagnostic output must go through `tracing`
 
 ## Key Data Flow
 
@@ -88,8 +87,6 @@ entries of their `libraryfolders.vdf`. Only installed games can be resolved.
 
 ## Known Issues & Areas of Active Work
 
-- User-facing output is emitted via `tracing` (stderr) — a dedicated print path for
-  quiet/machine-readable output is planned
 - Watch mode reprints the same game every 10 s even when nothing has changed
 
 ## Security Considerations
