@@ -60,7 +60,8 @@ cp target/release/fossilize_status ~/.local/bin/
    `libraryfolders.vdf`). No network access or API key is needed, but only installed games
    can be resolved.
 
-3. **Print the result** — The game name (and App ID) are logged to stderr via `tracing`.
+3. **Print the result** — The game name, App ID and, once Steam has logged it, the progress
+   in percent (from `logs/shader_log.txt`) are logged to stderr via `tracing`.
    In watch mode the check repeats every 10 seconds.
 
 ---

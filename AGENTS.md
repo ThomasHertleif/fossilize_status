@@ -80,6 +80,7 @@ ps -ef
   └─ find "fossilize_replay" + "steamapps/shadercache/"
        └─ extract <app_id> from path segment
             └─ find_game_name() → <library>/steamapps/appmanifest_<app_id>.acf → print "name"
+            └─ find_progress() → <steam root>/logs/shader_log.txt → print percentage
 ```
 
 Libraries are the default Steam roots under `$HOME` (native and Flatpak) plus the `path`

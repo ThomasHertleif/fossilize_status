@@ -9,7 +9,7 @@ use tracing_subscriber::{
 };
 
 mod steam;
-use crate::steam::find_game_name;
+use crate::steam::{find_game_name, find_progress};
 
 #[derive(Parser)]
 struct Args {
@@ -56,7 +56,11 @@ fn check_running_process() -> Result<()> {
     match get_steam_app_id()? {
         Some(app_id) => {
             info!("Found Steam App ID: {}", app_id);
-            report_game_name(app_id)
+            report_game_name(app_id)?;
+            if let Some(percent) = find_progress(app_id)? {
+                info!("Progress: {}%", percent);
+            }
+            Ok(())
         }
         None => {
             info!("No fossilize process found");

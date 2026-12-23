@@ -1,4 +1,4 @@
-//! Looks up game names in the manifests of the local Steam installation.
+//! Reads game names and replay progress from the local Steam installation.
 
 use std::{
     env, fs,
@@ -57,9 +57,53 @@ pub fn find_game_name(app_id: u64) -> Result<Option<String>> {
     Ok(find_in_libraries(&library_dirs(Path::new(&home)), app_id))
 }
 
+/// Finds the latest percentage Steam logged for the app's current replay.
+fn parse_progress(log: &str, app_id: u64) -> Option<u8> {
+    let progress = format!("Still replaying {app_id} (");
+    let started = format!("Starting replay of FOZ databases for AppID {app_id} ");
+    let finished = format!("Destroyed compile job {app_id}.");
+
+    for line in log.lines().rev() {
+        // Anything older than these belongs to a previous replay.
+        if line.contains(&started) || line.contains(&finished) {
+            break;
+        }
+        if let Some((_, rest)) = line.split_once(&progress) {
+            return rest.split_once('%')?.0.parse().ok();
+        }
+    }
+
+    None
+}
+
+/// Returns the replay progress in percent, if Steam has logged any yet.
+#[instrument]
+pub fn find_progress(app_id: u64) -> Result<Option<u8>> {
+    let home = env::var_os("HOME").context("HOME is not set")?;
+
+    Ok(STEAM_ROOTS.iter().find_map(|root| {
+        let log = Path::new(&home).join(root).join("logs/shader_log.txt");
+        // The log may contain invalid UTF-8, or not exist for this install location.
+        let log = fs::read(log).ok()?;
+        parse_progress(&String::from_utf8_lossy(&log), app_id)
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_progress_of_current_replay_only() {
+        let start = "[t] Starting replay of FOZ databases for AppID 220 with x in:\n";
+        let step = "[t] Still replaying 220 (55%, 159299/1413572).\n";
+        let end = "[t] Destroyed compile job 220.\n";
+
+        assert_eq!(parse_progress(&format!("{start}{step}"), 220), Some(55));
+        assert_eq!(parse_progress(&format!("{step}{end}"), 220), None);
+        assert_eq!(parse_progress(&format!("{step}{start}"), 220), None);
+        assert_eq!(parse_progress(step, 22), None);
+    }
 
     #[test]
     fn finds_game_in_extra_library() {
